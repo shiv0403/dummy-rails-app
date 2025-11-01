@@ -1,0 +1,137 @@
+<div class="container">
+  <h1>Todo List</h1>
+  
+  <div class="todo-form">
+    <h2>Create New Todo</h2>
+    <form id="todo-form">
+      <input type="text" id="todo-title" placeholder="Enter todo title" required>
+      <button type="submit">Create Todo</button>
+    </form>
+    <div id="message" class="message"></div>
+  </div>
+
+  <div class="todos-list">
+    <h2>Your Todos</h2>
+    <div id="todos-container">
+      <% if @todos.any? %>
+        <% @todos.each do |todo| %>
+          <div class="todo-item" data-id="<%= todo.id %>">
+            <span class="todo-title"><%= todo.title %></span>
+            <button class="delete-btn" data-id="<%= todo.id %>">Delete</button>
+          </div>
+        <% end %>
+      <% else %>
+        <p class="no-todos">No todos yet. Create one above!</p>
+      <% end %>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('todo-form');
+    const messageDiv = document.getElementById('message');
+    const todosContainer = document.getElementById('todos-container');
+
+    // Handle form submission
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      const titleInput = document.getElementById('todo-title');
+      const title = titleInput.value.trim();
+
+      if (!title) {
+        showMessage('Please enter a todo title', 'error');
+        return;
+      }
+
+      fetch('/todos', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+        },
+        body: JSON.stringify({ todo: { title: title, completed: false } })
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.errors) {
+          showMessage('Error: ' + data.errors.join(', '), 'error');
+        } else {
+          showMessage('Todo created successfully!', 'success');
+          titleInput.value = '';
+          // Add new todo to the list
+          addTodoToDOM(data);
+          // Remove "no todos" message if present
+          const noTodosMsg = todosContainer.querySelector('.no-todos');
+          if (noTodosMsg) {
+            noTodosMsg.remove();
+          }
+        }
+      })
+      .catch(error => {
+        showMessage('Error creating todo: ' + error.message, 'error');
+      });
+    });
+
+    // Handle delete buttons
+    document.addEventListener('click', function(e) {
+      if (e.target.classList.contains('delete-btn')) {
+        const todoId = e.target.getAttribute('data-id');
+        const todoItem = e.target.closest('.todo-item');
+
+        fetch(`/todos/${todoId}`, {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+          }
+        })
+        .then(response => response.json())
+        .then(data => {
+          if (data.message) {
+            showMessage('Todo deleted successfully!', 'success');
+            todoItem.remove();
+            // Show "no todos" message if list is empty
+            if (todosContainer.children.length === 0) {
+              const noTodosMsg = document.createElement('p');
+              noTodosMsg.className = 'no-todos';
+              noTodosMsg.textContent = 'No todos yet. Create one above!';
+              todosContainer.appendChild(noTodosMsg);
+            }
+          } else if (data.error) {
+            showMessage('Error: ' + data.error, 'error');
+          }
+        })
+        .catch(error => {
+          showMessage('Error deleting todo: ' + error.message, 'error');
+        });
+      }
+    });
+
+    function showMessage(text, type) {
+      messageDiv.textContent = text;
+      messageDiv.className = 'message ' + type;
+      messageDiv.style.display = 'block';
+      setTimeout(() => {
+        messageDiv.style.display = 'none';
+      }, 3000);
+    }
+
+    function addTodoToDOM(todo) {
+      const todoItem = document.createElement('div');
+      todoItem.className = 'todo-item';
+      todoItem.setAttribute('data-id', todo.id);
+      todoItem.innerHTML = `
+        <span class="todo-title">${escapeHtml(todo.title)}</span>
+        <button class="delete-btn" data-id="${todo.id}">Delete</button>
+      `;
+      todosContainer.insertBefore(todoItem, todosContainer.firstChild);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+  });
+</script>
